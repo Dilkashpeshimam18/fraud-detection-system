@@ -1,1 +1,1 @@
-"""Monitoring package: data drift and prediction monitoring."""
+"""Monitoring package: logging, metrics, prediction monitoring, drift and performance."""

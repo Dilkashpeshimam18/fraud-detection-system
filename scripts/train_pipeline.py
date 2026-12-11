@@ -28,6 +28,12 @@ from src.evaluation.threshold_optimization import optimize_threshold
 
 from src.evaluation.metrics import evaluate_model
 
+from src.models.experiment_tracking import (
+    initialize_mlflow,
+    log_experiment,
+    register_model,
+)
+
 
 def main():
 
@@ -110,6 +116,33 @@ def main():
 
     for key, value in metrics.items():
         print(f"{key}: {value}")
+
+    # 8. Log experiment to MLflow
+    print("\n[8/9] Logging experiment to MLflow...")
+
+    initialize_mlflow()
+
+    mlflow_metrics = {
+        "precision": metrics["precision"],
+        "recall": metrics["recall"],
+        "f1_score": metrics["f1_score"],
+        "roc_auc": metrics["roc_auc"],
+        "pr_auc": metrics["pr_auc"],
+    }
+
+    run_id, model_uri = log_experiment(
+        model=model,
+        threshold=best_threshold,
+        metrics=mlflow_metrics,
+    )
+
+    print("\nRegistering model in MLflow...")
+
+    model_version = register_model(model_uri)
+
+    print("Registered model version:", model_version)
+
+    print("MLflow Run ID:", run_id)
 
     # 8. Save candidate artifacts
     print("\n[8/8] Saving candidate artifacts...")

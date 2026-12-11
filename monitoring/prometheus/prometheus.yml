@@ -1,0 +1,21 @@
+# Prometheus scrape configuration for the fraud detection API.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: fraud-api
+    metrics_path: /metrics
+    static_configs:
+      # API running inside Docker Compose (service "api").
+      - targets: ["api:8000"]
+        labels:
+          deployment: compose
+      # API running on the host (e.g. `uvicorn src.api.main:app --port 8000`).
+      - targets: ["host.docker.internal:8000"]
+        labels:
+          deployment: host
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

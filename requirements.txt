@@ -35,3 +35,14 @@ ipykernel>=6.29
 pytest>=8.0
 pytest-cov>=5.0
 httpx>=0.27
+mlflow
+
+sqlalchemy
+psycopg2-binary
+alembic
+python-dotenv
+# Monitoring (Phase 8) - already present transitively; pinned explicitly because
+# the code imports them directly. Verified on Python 3.14.2.
+prometheus-client>=0.20
+scipy>=1.11
+pyarrow>=14
