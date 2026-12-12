@@ -1,0 +1,9 @@
+{
+  "model": "test-fixture (not the real held-out results)",
+  "threshold": 0.345,
+  "precision": 0.8,
+  "recall": 0.7,
+  "f1_score": 0.7466666666666667,
+  "roc_auc": 0.9,
+  "pr_auc": 0.75
+}

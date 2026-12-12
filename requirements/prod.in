@@ -1,0 +1,29 @@
+# Runtime dependencies of the API container (top-level, exact versions).
+# Versions match the environment the champion model was serialised in
+# (Python 3.14.2, scikit-learn 1.9.1, numpy 2.5.5, scipy 1.18.1, skops 0.16.0):
+# scikit-learn models must be loaded with the library versions that saved them.
+# The fully resolved lock is requirements/prod.txt (regenerate: see README).
+
+# API
+fastapi==0.166.0
+uvicorn==0.56.0
+pydantic==2.14.4
+python-dotenv==1.2.4
+
+# Database
+SQLAlchemy==2.1.10
+psycopg2-binary==2.9.13
+alembic==1.20.1
+
+# Model registry / inference (client only; the tracking server has its own image)
+mlflow-skinny==3.18.1
+scikit-learn==1.9.1
+skops==0.16.0
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+joblib==1.6.0
+
+# Monitoring
+prometheus-client==0.26.0
+pyarrow==26.0.1

@@ -1,0 +1,11 @@
+# Build context for the API image: only source, migrations, scripts and the lock file.
+# Everything else (secrets, data, models, local state) stays out of the image.
+**
+!src/
+!scripts/
+!alembic/
+!alembic.ini
+!requirements/prod.txt
+!pyproject.toml
+**/__pycache__
+**/*.pyc

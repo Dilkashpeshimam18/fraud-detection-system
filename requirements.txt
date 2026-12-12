@@ -46,3 +46,6 @@ python-dotenv
 prometheus-client>=0.20
 scipy>=1.11
 pyarrow>=14
+
+# Model serialisation: the registered champion is stored in skops format (Phase 9).
+skops>=0.16
