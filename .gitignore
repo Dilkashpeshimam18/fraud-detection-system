@@ -109,3 +109,7 @@ $RECYCLE.BIN/
 
 # ---------- macOS ----------
 .DS_Store
+
+# ---------- Local backups ----------
+backups/
+.integration_state.json

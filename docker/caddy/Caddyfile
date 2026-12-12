@@ -1,0 +1,42 @@
+# HTTPS reverse proxy for the fraud detection API.
+# API_DOMAIN: public DNS name (certificates from Let's Encrypt automatically),
+#             or "localhost" for a locally-trusted internal certificate.
+# API_KEY:    shared secret clients must send as the X-API-Key header.
+{
+	admin 127.0.0.1:2019
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	request_body {
+		max_size 2MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Prometheus metrics are scraped on the internal network only.
+	handle /metrics* {
+		respond 404
+	}
+
+	# Unauthenticated liveness check for load balancers / uptime monitors.
+	handle /api/v1/health {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		@no_key not header X-API-Key {$API_KEY}
+		respond @no_key "Unauthorized" 401
+
+		reverse_proxy api:8000 {
+			header_up -X-API-Key
+		}
+	}
+}

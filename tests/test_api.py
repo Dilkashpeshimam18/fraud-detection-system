@@ -1,9 +1,14 @@
-"""Regression tests for health and scoring endpoints using the real champion model.
+"""Regression tests for health and scoring endpoints with the registered champion.
 
-Writes are rolled back by the ``client`` fixture (see conftest.py).
+The champion is the deterministic fixture model by default, or the developer's
+real model with FRAUD_TEST_REAL_ARTIFACTS=1 (see conftest.py). Writes are
+rolled back by the ``client`` fixture.
 """
 
-from tests.conftest import make_transaction
+import pytest
+
+from tests.conftest import REAL_ARTIFACTS, make_transaction
+from tests.fixtures.model_registry import FIXTURE_FRAUD_V14
 
 
 def sample_transaction() -> dict:
@@ -30,6 +35,22 @@ def test_single_prediction(client):
     assert result["decision"] in ["FRAUD", "LEGITIMATE"]
     assert result["threshold"] == 0.345
     assert result["fraud_alert_created"] is (result["prediction"] == 1)
+
+
+@pytest.mark.skipif(REAL_ARTIFACTS, reason="known outcome only for the fixture model")
+def test_fixture_champion_flags_fraud_end_to_end(client):
+    """Registry -> service -> threshold -> persistence -> alert, with a known outcome."""
+    legit = client.post("/api/v1/predict", json=make_transaction()).json()
+    fraud_payload = {**make_transaction(), "V14": FIXTURE_FRAUD_V14 - 2}
+    fraud = client.post("/api/v1/predict", json=fraud_payload).json()
+
+    assert legit["decision"] == "LEGITIMATE"
+    assert legit["fraud_alert_created"] is False
+    assert fraud["decision"] == "FRAUD"
+    assert fraud["fraud_probability"] >= 0.345
+    assert fraud["fraud_alert_created"] is True
+    alert = client.get(f"/api/v1/predictions/{fraud['prediction_id']}").json()["alert"]
+    assert alert["status"] == "OPEN"
 
 
 def test_single_prediction_is_persisted_with_model_metadata(client):

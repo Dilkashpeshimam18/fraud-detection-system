@@ -5,10 +5,12 @@ Run with: uvicorn src.api.main:app --reload
 """
 
 import logging
+import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, REGISTRY, generate_latest
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
@@ -65,6 +67,18 @@ app = FastAPI(
 )
 
 app.add_middleware(RequestContextMiddleware)
+
+# CORS is off unless explicit origins are configured (comma-separated), e.g.
+# CORS_ALLOWED_ORIGINS=https://dashboard.example.com
+_cors_origins = [o.strip() for o in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if o.strip()]
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_methods=["GET", "POST", "PATCH", "PUT"],
+        allow_headers=["Content-Type", "X-Correlation-ID"],
+        expose_headers=["X-Request-ID", "X-Correlation-ID"],
+    )
 
 
 @app.exception_handler(SQLAlchemyError)
