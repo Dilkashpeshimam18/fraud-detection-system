@@ -27,18 +27,32 @@ def _pct(part: int, total: int) -> float | None:
     return round(100 * part / total, 4) if total else None
 
 
+def _weighted_percentile(sorted_values: np.ndarray, cum_weights: np.ndarray, q: float) -> float:
+    """Smallest value whose cumulative weight reaches q% of the total (nearest-rank)."""
+    rank = q / 100 * cum_weights[-1]
+    return float(sorted_values[np.searchsorted(cum_weights, rank, side="left")])
+
+
 def _latency_summary(since: datetime) -> LatencySummary:
-    seconds = np.array(metrics.recent_latencies(since))
-    if seconds.size == 0:
-        return LatencySummary(sample_size=0)
-    ms = seconds * 1000
-    p50, p95, p99 = np.percentile(ms, [50, 95, 99])
+    """Transaction-weighted latency: every scored transaction is one sample.
+
+    Batch rows carry their request's amortised per-row time, so the mean and
+    percentiles describe transactions, not requests.
+    """
+    entries = metrics.recent_latencies(since)
+    if not entries:
+        return LatencySummary(sample_size=0, request_count=0)
+    ms = np.array([seconds for seconds, _ in entries]) * 1000
+    weights = np.array([count for _, count in entries], dtype=np.int64)
+    order = np.argsort(ms, kind="stable")
+    sorted_ms, cum = ms[order], np.cumsum(weights[order])
     return LatencySummary(
-        sample_size=int(ms.size),
-        mean_ms=round(float(ms.mean()), 3),
-        p50_ms=round(float(p50), 3),
-        p95_ms=round(float(p95), 3),
-        p99_ms=round(float(p99), 3),
+        sample_size=int(weights.sum()),
+        request_count=len(entries),
+        mean_ms=round(float(np.average(ms, weights=weights)), 3),
+        p50_ms=round(_weighted_percentile(sorted_ms, cum, 50), 3),
+        p95_ms=round(_weighted_percentile(sorted_ms, cum, 95), 3),
+        p99_ms=round(_weighted_percentile(sorted_ms, cum, 99), 3),
     )
 
 

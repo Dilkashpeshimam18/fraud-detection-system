@@ -24,15 +24,30 @@ export function buildAlertUpdate(alert: Pick<AlertRecord, "status" | "is_reviewe
   return update;
 }
 
-export function AlertUpdateDialog({ alert, onClose }: { alert: AlertRecord | null; onClose: () => void }) {
-  // Keyed by id so the form state starts fresh for every alert.
-  return alert ? <AlertUpdateForm key={alert.id} alert={alert} onClose={onClose} /> : null;
+/** A preset change offered as a one-click action (e.g. "Resolve"); the dialog still confirms it. */
+export type AlertIntent = AlertUpdate;
+
+type AlertLike = Pick<AlertRecord, "id" | "status" | "is_reviewed">;
+
+/** Dialog title for a preset action, so the confirmation names exactly what will happen. */
+export function intentTitle(alert: AlertLike, intent?: AlertIntent): string {
+  if (intent?.status === "UNDER_REVIEW") return `Start review of alert #${alert.id}`;
+  if (intent?.status === "RESOLVED") return `Resolve alert #${alert.id}`;
+  if (intent?.status === "OPEN") return `Reopen alert #${alert.id}`;
+  if (intent?.is_reviewed === true) return `Mark alert #${alert.id} as reviewed`;
+  if (intent?.is_reviewed === false) return `Mark alert #${alert.id} as not reviewed`;
+  return `Update alert #${alert.id}`;
 }
 
-function AlertUpdateForm({ alert, onClose }: { alert: AlertRecord; onClose: () => void }) {
+export function AlertUpdateDialog({ alert, intent, onClose }: { alert: AlertLike | null; intent?: AlertIntent; onClose: () => void }) {
+  // Keyed by id so the form state starts fresh for every alert.
+  return alert ? <AlertUpdateForm key={`${alert.id}:${JSON.stringify(intent ?? {})}`} alert={alert} intent={intent} onClose={onClose} /> : null;
+}
+
+function AlertUpdateForm({ alert, intent, onClose }: { alert: AlertLike; intent?: AlertIntent; onClose: () => void }) {
   const mutation = useUpdateAlert();
   const { control, handleSubmit, setError, formState } = useForm<FormValues>({
-    defaultValues: { status: alert.status, is_reviewed: alert.is_reviewed },
+    defaultValues: { status: intent?.status ?? alert.status, is_reviewed: intent?.is_reviewed ?? alert.is_reviewed },
   });
   const status = useWatch({ control, name: "status" });
   const isReviewed = useWatch({ control, name: "is_reviewed" });
@@ -65,14 +80,14 @@ function AlertUpdateForm({ alert, onClose }: { alert: AlertRecord; onClose: () =
   return (
     <ConfirmDialog
       open
-      title={`Update alert #${alert.id}`}
+      title={intentTitle(alert, intent)}
       description={
         status === "RESOLVED" && alert.status !== "RESOLVED"
           ? "Resolving is final: a resolved alert cannot be reopened or changed."
-          : "Change the review status of this fraud alert."
+          : "Review status is stored on the alert only. It does not record a confirmed fraud outcome (ground-truth label)."
       }
       tone={status === "RESOLVED" && alert.status !== "RESOLVED" ? "danger" : "default"}
-      confirmLabel="Save changes"
+      confirmLabel={intent ? "Confirm" : "Save changes"}
       loading={mutation.isPending}
       confirmDisabled={unchanged}
       onConfirm={() => void submit()}

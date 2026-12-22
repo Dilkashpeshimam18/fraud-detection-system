@@ -1,90 +1,98 @@
 "use client";
 
 import { RotateCw } from "lucide-react";
-import { Badge, Button, Card, CardBody, CardHeader, ErrorState, Skeleton } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Skeleton, type BadgeTone } from "@/components/ui";
 import { useApiHealth } from "@/hooks/use-api-health";
-import { useMonitoringHealth } from "@/hooks/use-monitoring";
-import { formatDateTime, humanize } from "@/lib/utils";
-import type { ComponentStatus } from "@/types/monitoring";
-import styles from "./SystemStatus.module.css";
+import { useDriftReport, useMonitoringHealth } from "@/hooks/use-monitoring";
+import { deriveSystemHealth, driftOutcome, type HealthLevel } from "@/lib/analytics";
+import { formatDateTime, formatRelativeTime, humanize } from "@/lib/utils";
+import styles from "./Overview.module.css";
 
-function componentTone(status: ComponentStatus["status"]) {
-  return status === "up" || status === "available" ? "success" : "danger";
+const LEVEL: Record<HealthLevel, { tone: BadgeTone; label: string }> = {
+  healthy: { tone: "success", label: "Healthy" },
+  degraded: { tone: "warning", label: "Degraded" },
+  unavailable: { tone: "danger", label: "Unavailable" },
+  unknown: { tone: "neutral", label: "Unknown" },
+};
+
+function outcomeTone(status: string | null): BadgeTone {
+  if (status === "drift_detected") return "danger";
+  if (status === "no_drift" || status === "stable") return "success";
+  return "neutral";
 }
 
-/** Live component status from GET /health and GET /monitoring/health. */
+/** Live status from GET /health, GET /monitoring/health and the latest drift report. */
 export function SystemStatus() {
   const api = useApiHealth();
   const monitoring = useMonitoringHealth();
-  const health = monitoring.data;
+  const drift = useDriftReport();
+  const items = deriveSystemHealth({
+    api: api.state,
+    apiModelLoaded: api.modelLoaded,
+    monitoring: monitoring.data ?? null,
+    monitoringFailed: monitoring.isError,
+  });
+  const outcome = driftOutcome(drift.data ?? null);
+  const latestRun = monitoring.data?.latest_drift_run ?? null;
 
   return (
     <Card>
       <CardHeader
-        title="System status"
+        title="System health"
         description="Live checks against the fraud API."
         actions={
           <Button
             variant="ghost"
             size="sm"
             icon={<RotateCw size={14} />}
-            loading={monitoring.isFetching}
+            loading={monitoring.isFetching || api.isRefreshing}
             onClick={() => {
               api.refresh();
               void monitoring.refetch();
+              void drift.refetch();
             }}
           >
             Refresh
           </Button>
         }
       />
-      {monitoring.isError ? (
-        <ErrorState compact error={monitoring.error} title="Monitoring status unavailable" onRetry={() => void monitoring.refetch()} />
-      ) : (
-        <CardBody flush>
-          <ul className={styles.list}>
-            <li className={styles.item}>
-              <span className={styles.name}>API</span>
-              {api.state === "checking" ? (
-                <Skeleton width={90} height={22} />
-              ) : (
-                <Badge tone={api.state === "connected" ? "success" : api.state === "degraded" ? "warning" : "danger"} dot>
-                  {api.state === "connected" ? "Healthy" : api.state === "degraded" ? "Degraded" : "Unreachable"}
-                </Badge>
-              )}
-            </li>
-            {(["model", "database", "reference_data"] as const).map((key) => (
-              <li key={key} className={styles.item}>
-                <span className={styles.name}>{key === "reference_data" ? "Drift reference data" : humanize(key)}</span>
-                {health ? (
-                  <Badge tone={componentTone(health[key].status)} dot>
-                    {humanize(health[key].status)}
-                  </Badge>
-                ) : (
-                  <Skeleton width={90} height={22} />
-                )}
-              </li>
-            ))}
-            <li className={styles.item}>
-              <span className={styles.name}>Latest drift run</span>
-              {health ? (
-                health.latest_drift_run ? (
-                  <>
-                    <Badge tone={health.latest_drift_run.status === "completed" ? "info" : "danger"}>
-                      {humanize(health.latest_drift_run.status)}
-                    </Badge>
-                    <span className={styles.meta}>{formatDateTime(health.latest_drift_run.completed_at)}</span>
-                  </>
-                ) : (
-                  <span className={styles.meta}>No drift run yet</span>
-                )
-              ) : (
-                <Skeleton width={120} height={22} />
-              )}
-            </li>
-          </ul>
-        </CardBody>
-      )}
+      <ul className={styles.health}>
+        {items.map((item) => (
+          <li key={item.key} className={styles.healthItem} data-testid={`health-${item.key}`} data-level={item.level}>
+            <div className={styles.healthHead}>
+              <span className={styles.healthName}>{item.label}</span>
+              <Badge tone={LEVEL[item.level].tone} dot>
+                {LEVEL[item.level].label}
+              </Badge>
+            </div>
+            <span className={styles.healthDetail}>{item.detail}</span>
+          </li>
+        ))}
+      </ul>
+      <div className={styles.driftReport}>
+        <h3 className={styles.subheading} style={{ margin: 0 }}>
+          Last drift report
+        </h3>
+        {drift.isPending ? (
+          <Skeleton height={60} />
+        ) : drift.isError ? (
+          <span className={styles.healthDetail}>The drift report could not be retrieved.</span>
+        ) : !drift.data ? (
+          <span className={styles.healthDetail}>No drift report is available yet.</span>
+        ) : (
+          <dl className={styles.driftGrid}>
+            <dt>Completed</dt>
+            <dd title={formatDateTime(drift.data.completed_at)}>
+              {formatRelativeTime(drift.data.completed_at)} · {humanize(drift.data.trigger)} run
+              {latestRun && latestRun.run_id !== drift.data.run_id ? " (newer run pending refresh)" : ""}
+            </dd>
+            <dt>Data drift</dt>
+            <dd>{outcome.data ? <Badge tone={outcomeTone(outcome.data)}>{humanize(outcome.data)}</Badge> : "Not evaluated"}</dd>
+            <dt>Prediction drift</dt>
+            <dd>{outcome.prediction ? <Badge tone={outcomeTone(outcome.prediction)}>{humanize(outcome.prediction)}</Badge> : "Not evaluated"}</dd>
+          </dl>
+        )}
+      </div>
     </Card>
   );
 }

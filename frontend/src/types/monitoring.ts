@@ -82,7 +82,10 @@ export interface TimelinePoint {
 
 export interface LatencySummary {
   source: string;
+  /** Transactions scored in the window; batch rows count individually. */
   sample_size: number;
+  /** Scoring requests those transactions arrived in (absent on older API builds). */
+  request_count?: number | null;
   mean_ms: number | null;
   p50_ms: number | null;
   p95_ms: number | null;

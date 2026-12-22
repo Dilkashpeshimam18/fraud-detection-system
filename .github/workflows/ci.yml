@@ -90,6 +90,27 @@ jobs:
       - name: Test suite (fixture model registry, isolated database)
         run: pytest -q
 
+  frontend:
+    name: Frontend lint, typecheck, tests & build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Dependency audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
   docker:
     name: Docker images & Compose config
     runs-on: ubuntu-latest
@@ -105,17 +126,24 @@ jobs:
           API_IMAGE: ghcr.io/example/fraud-detection-api
           MLFLOW_IMAGE: ghcr.io/example/fraud-detection-mlflow
           IMAGE_TAG: ci
+          FRONTEND_IMAGE: ghcr.io/example/fraudguard-frontend
           API_DOMAIN: api.example.com
           API_KEY: placeholder
+          APP_DOMAIN: app.example.com
+          APP_BASIC_AUTH_USER: placeholder
+          # Caddy's documented example hash (not a real credential).
+          APP_BASIC_AUTH_HASH: "$2a$14$Zkx19XLiW6VYouLHR5NmfOFU0z2GTNmpkT/5qqR7hx4IjWJPDhjvG"
         run: |
           docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
-          # Production must not publish the database or the API directly.
+          # Production must not publish the database, the API or the frontend directly.
           docker compose -f docker-compose.yml -f docker-compose.prod.yml config --format json \
-            | python3 -c "import json,sys; s=json.load(sys.stdin)['services']; bad=[n for n in ('db','api') if s[n].get('ports')]; sys.exit(f'published ports in prod: {bad}' if bad else 0)"
+            | python3 -c "import json,sys; s=json.load(sys.stdin)['services']; bad=[n for n in ('db','api','frontend') if s[n].get('ports')]; sys.exit(f'published ports in prod: {bad}' if bad else 0)"
       - name: Validate Caddyfile
         run: >-
           docker run --rm -e API_DOMAIN=api.example.com -e API_KEY=placeholder
+          -e APP_DOMAIN=app.example.com -e APP_BASIC_AUTH_USER=placeholder
+          -e 'APP_BASIC_AUTH_HASH=$2a$14$Zkx19XLiW6VYouLHR5NmfOFU0z2GTNmpkT/5qqR7hx4IjWJPDhjvG'
           -v "$PWD/docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro"
           caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
       - uses: docker/setup-buildx-action@v3
@@ -136,6 +164,15 @@ jobs:
           tags: fraud-detection-mlflow:ci
           cache-from: type=gha,scope=mlflow
           cache-to: type=gha,mode=max,scope=mlflow
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: false
+          load: true
+          tags: fraudguard-frontend:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
       - name: API image runs as non-root and contains no secrets or data
         run: |
           # DATABASE_URL is a dummy: importing the app must not need a real database.
@@ -145,3 +182,10 @@ jobs:
             test ! -e /app/.env && test ! -e /app/mlflow.db && test ! -e /app/mlruns &&
             test -z "$(ls -A /app/data/raw)" &&
             python -c "import src.api.service" && echo "image checks passed"'
+      - name: Frontend image runs as non-root and contains no secrets
+        run: |
+          docker run --rm --entrypoint sh fraudguard-frontend:ci -c '
+            test "$(id -u)" != 0 &&
+            test -z "$(find /app -name ".env*" -not -path "*/node_modules/*")" &&
+            ! grep -rqs "BACKEND_API_KEY=" /app/.next/static &&
+            test ! -e /usr/local/bin/npm && echo "image checks passed"'

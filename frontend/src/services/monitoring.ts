@@ -1,4 +1,4 @@
-import { apiGet, apiPost, apiPut } from "@/lib/api-client";
+import { apiGet, apiPost } from "@/lib/api-client";
 import { ApiError } from "@/lib/errors";
 import type { Page, PageParams } from "@/types/api";
 import type {
@@ -6,8 +6,6 @@ import type {
   DriftRunReport,
   DriftRunRequest,
   DriftRunSummary,
-  LabelInput,
-  LabelResponse,
   MetricsSnapshot,
   MonitoringHealth,
   PerformanceReport,
@@ -68,7 +66,7 @@ export function getPerformance(window = "30d", signal?: AbortSignal): Promise<Pe
   return apiGet<PerformanceReport>("/monitoring/performance", { params: { window }, signal });
 }
 
-/** PUT /monitoring/labels/{prediction_id} — record or correct the ground truth. */
-export function recordLabel(predictionId: number, label: LabelInput): Promise<LabelResponse> {
-  return apiPut<LabelResponse, LabelInput>(`/monitoring/labels/${predictionId}`, label);
-}
+// PUT /monitoring/labels/{prediction_id} (ground-truth labels) is deliberately not
+// exposed: labels drive live precision/recall, so they come from trusted
+// integrations calling the API domain with X-API-Key, never from the shared
+// dashboard. The dashboard proxy does not forward PUT.

@@ -4,12 +4,15 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { queryKeys } from "@/lib/query-keys";
 import { getPrediction, listPredictions, predict, predictBatch } from "@/services/predictions";
 import type { PredictionListParams } from "@/types/prediction";
+import type { QueryRefreshOptions } from "./use-transactions";
 
-export function usePredictions(params: PredictionListParams) {
+export function usePredictions(params: PredictionListParams, options: QueryRefreshOptions = {}) {
   return useQuery({
     queryKey: queryKeys.predictions.list(params),
     queryFn: ({ signal }) => listPredictions(params, signal),
     placeholderData: keepPreviousData,
+    refetchInterval: options.refetchInterval,
+    enabled: options.enabled,
   });
 }
 

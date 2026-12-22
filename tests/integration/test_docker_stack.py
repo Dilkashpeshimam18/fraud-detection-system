@@ -138,6 +138,7 @@ def test_proxy_requires_api_key_and_blocks_metrics():
     with httpx.Client(base_url=BASE_URL, timeout=30, verify=TLS_VERIFY) as anonymous:
         assert anonymous.get("/api/v1/health").status_code == 200
         assert anonymous.get("/api/v1/predictions").status_code == 401
+        assert anonymous.get("/api/v1/model").status_code == 401
         assert anonymous.post("/api/v1/predict", json={}).status_code == 401
         assert anonymous.get("/docs", headers={"X-API-Key": "wrong"}).status_code == 401
         assert anonymous.get("/metrics", headers={"X-API-Key": API_KEY}).status_code == 404

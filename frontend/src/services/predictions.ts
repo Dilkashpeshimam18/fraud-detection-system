@@ -14,10 +14,17 @@ export function predict(transaction: TransactionInput): Promise<PredictionRespon
   return apiPost<PredictionResponse, TransactionInput>("/predict", transaction);
 }
 
+/**
+ * Browser-side budget for one batch request. Longer than the proxy's upstream
+ * budget for predict/batch (90 s), so a slow batch ends with the proxy's
+ * explicit 504 rather than an unexplained client-side abort.
+ */
+export const BATCH_REQUEST_TIMEOUT_MS = 100_000;
+
 /** POST /predict/batch — 1..1000 transactions, persisted atomically. */
 export function predictBatch(request: BatchPredictionRequest): Promise<BatchPredictionResponse> {
   return apiPost<BatchPredictionResponse, BatchPredictionRequest>("/predict/batch", request, {
-    timeout: 60_000,
+    timeout: BATCH_REQUEST_TIMEOUT_MS,
   });
 }
 

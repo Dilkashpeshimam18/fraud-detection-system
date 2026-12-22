@@ -9,4 +9,4 @@ async function handler(request: Request, ctx: RouteContext<"/api/backend/[...pat
   return proxyToBackend(request, path);
 }
 
-export { handler as GET, handler as PATCH, handler as POST, handler as PUT };
+export { handler as GET, handler as PATCH, handler as POST };

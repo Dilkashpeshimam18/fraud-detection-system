@@ -12,7 +12,21 @@ import "server-only";
  */
 
 export const UPSTREAM_TIMEOUT_MS = 20_000;
-const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH", "PUT"]);
+/**
+ * Batch scoring runs the model row by row (~0.3 s per row measured in the
+ * resource-limited API container), so POST predict/batch gets a longer budget.
+ * The browser's own batch timeout (services/predictions.ts) is set above this.
+ */
+export const BATCH_UPSTREAM_TIMEOUT_MS = 90_000;
+
+export function upstreamTimeoutMs(method: string, segments: readonly string[]): number {
+  return method === "POST" && segments.length === 2 && segments[0] === "predict" && segments[1] === "batch"
+    ? BATCH_UPSTREAM_TIMEOUT_MS
+    : UPSTREAM_TIMEOUT_MS;
+}
+// PUT is not forwarded: its only API use is writing ground-truth labels, which
+// must come from trusted integrations with the API key, not the shared dashboard.
+const ALLOWED_METHODS = new Set(["GET", "POST", "PATCH"]);
 const SEGMENT = /^[A-Za-z0-9_.-]+$/;
 const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "x-correlation-id"] as const;
 const FORWARDED_RESPONSE_HEADERS = ["content-type", "x-request-id", "x-correlation-id"] as const;
@@ -76,7 +90,7 @@ export async function proxyToBackend(
       body: hasBody ? await request.arrayBuffer() : undefined,
       cache: "no-store",
       redirect: "manual",
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      signal: AbortSignal.timeout(upstreamTimeoutMs(request.method, segments)),
     });
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");

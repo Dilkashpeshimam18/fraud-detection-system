@@ -19,7 +19,11 @@ export const queryKeys = {
     all: ["alerts"] as const,
     list: (params: AlertListParams) => ["alerts", "list", params] as const,
     detail: (id: number) => ["alerts", "detail", id] as const,
-    openCount: ["alerts", "open-count"] as const,
+    /** Counts via the list endpoint's `total` (limit=1), e.g. per status. */
+    count: (params: Pick<AlertListParams, "status" | "is_reviewed">) => ["alerts", "count", params] as const,
+  },
+  model: {
+    info: ["model", "info"] as const,
   },
   monitoring: {
     all: ["monitoring"] as const,

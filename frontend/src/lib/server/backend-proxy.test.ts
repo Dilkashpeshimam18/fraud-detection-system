@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { buildUpstreamUrl, proxyToBackend } = await import("./backend-proxy");
+const { BATCH_UPSTREAM_TIMEOUT_MS, UPSTREAM_TIMEOUT_MS, buildUpstreamUrl, proxyToBackend, upstreamTimeoutMs } = await import("./backend-proxy");
+const { BATCH_REQUEST_TIMEOUT_MS } = await import("@/services/predictions");
 
 const ENV = { BACKEND_API_URL: "http://api.internal:8080" };
 
@@ -78,6 +79,8 @@ describe("proxyToBackend", () => {
     const fetchImpl = okFetch();
     expect((await proxyToBackend(new Request("http://localhost/x"), ["..", "metrics"], ENV, fetchImpl)).status).toBe(400);
     expect((await proxyToBackend(new Request("http://localhost/x", { method: "DELETE" }), ["alerts"], ENV, fetchImpl)).status).toBe(405);
+    // Ground-truth labels (PUT /monitoring/labels/{id}) cannot be written through the dashboard.
+    expect((await proxyToBackend(new Request("http://localhost/x", { method: "PUT", body: "{}" }), ["monitoring", "labels", "1"], ENV, fetchImpl)).status).toBe(405);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -98,5 +101,17 @@ describe("proxyToBackend", () => {
     const response = await proxyToBackend(new Request("http://localhost/x"), ["health"], ENV, timeout);
     expect(response.status).toBe(504);
     expect(await response.json()).toEqual({ detail: "The fraud API did not respond in time." });
+  });
+
+  it("gives POST predict/batch a longer upstream budget than other routes", () => {
+    expect(upstreamTimeoutMs("POST", ["predict", "batch"])).toBe(BATCH_UPSTREAM_TIMEOUT_MS);
+    expect(upstreamTimeoutMs("GET", ["predict", "batch"])).toBe(UPSTREAM_TIMEOUT_MS);
+    expect(upstreamTimeoutMs("POST", ["predict"])).toBe(UPSTREAM_TIMEOUT_MS);
+    expect(upstreamTimeoutMs("GET", ["transactions"])).toBe(UPSTREAM_TIMEOUT_MS);
+    expect(BATCH_UPSTREAM_TIMEOUT_MS).toBeGreaterThan(UPSTREAM_TIMEOUT_MS);
+  });
+
+  it("keeps the browser batch timeout above the proxy batch budget", () => {
+    expect(BATCH_REQUEST_TIMEOUT_MS).toBeGreaterThan(BATCH_UPSTREAM_TIMEOUT_MS);
   });
 });

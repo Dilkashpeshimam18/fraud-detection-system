@@ -8,6 +8,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Self-contained server (.next/standalone) with only the traced runtime
+  // dependencies; used by the production Docker image.
+  output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {

@@ -1,7 +1,8 @@
 name: Publish images
 
-# Builds and publishes the API and MLflow images to GitHub Container Registry
-# (ghcr.io/<owner>/fraud-detection-api and .../fraud-detection-mlflow).
+# Builds and publishes the API, MLflow and frontend images to GitHub Container
+# Registry (ghcr.io/<owner>/fraud-detection-api, .../fraud-detection-mlflow and
+# .../fraudguard-frontend).
 #
 # Credentials: only the built-in GITHUB_TOKEN with `packages: write`; no
 # additional secrets are needed. Pull requests build but never push. Set the
@@ -33,6 +34,8 @@ jobs:
             context: .
           - image: fraud-detection-mlflow
             context: docker/mlflow
+          - image: fraudguard-frontend
+            context: frontend
     env:
       PUSH: ${{ github.event_name != 'pull_request' && vars.PUBLISH_IMAGES != 'false' }}
     steps:

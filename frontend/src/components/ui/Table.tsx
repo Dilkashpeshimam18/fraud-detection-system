@@ -11,6 +11,8 @@ export interface Column<T> {
   align?: "left" | "right";
   numeric?: boolean;
   muted?: boolean;
+  /** Label shown beside the value in the stacked mobile layout (defaults to a string header). */
+  label?: string;
 }
 
 export interface DataTableProps<T> {
@@ -18,13 +20,15 @@ export interface DataTableProps<T> {
   rows: T[];
   rowKey: (row: T) => string | number;
   caption: string;
+  /** Below 640px, render each row as a labelled card instead of a scrolling table. */
+  stackOnMobile?: boolean;
 }
 
 /** Accessible, horizontally scrollable data table. Empty/loading states are handled by callers. */
-export function DataTable<T>({ columns, rows, rowKey, caption }: DataTableProps<T>) {
+export function DataTable<T>({ columns, rows, rowKey, caption, stackOnMobile }: DataTableProps<T>) {
   return (
     <div className={styles.wrapper}>
-      <table className={styles.table}>
+      <table className={cn(styles.table, stackOnMobile && styles.stacked)}>
         <caption className="visually-hidden">{caption}</caption>
         <thead>
           <tr>
@@ -41,6 +45,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption }: DataTableProps<
               {columns.map((column) => (
                 <td
                   key={column.key}
+                  data-label={column.label ?? (typeof column.header === "string" ? column.header : undefined)}
                   className={cn(column.align === "right" && styles.right, column.numeric && styles.numeric, column.muted && styles.muted)}
                 >
                   {column.cell(row)}

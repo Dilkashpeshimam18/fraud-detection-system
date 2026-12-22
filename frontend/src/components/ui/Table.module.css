@@ -39,3 +39,15 @@
   color: var(--color-text-secondary);
 }
 .pageControls { display: flex; align-items: center; gap: var(--space-2); }
+
+/* Stacked rows on small screens: each row becomes a labelled card. */
+@media (max-width: 639px) {
+  .stacked thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+  .stacked, .stacked tbody, .stacked tr, .stacked td { display: block; width: 100%; }
+  .stacked tr { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--color-border); }
+  .stacked tbody tr:last-child { border-bottom: none; }
+  .stacked td { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; border-bottom: none; white-space: normal; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .stacked td[data-label]::before { content: attr(data-label); flex-shrink: 0; color: var(--color-text-muted); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; text-align: left; }
+  .stacked td:not([data-label]) { justify-content: flex-end; padding-top: var(--space-2); }
+  .stacked tbody tr:hover td { background: none; }
+}

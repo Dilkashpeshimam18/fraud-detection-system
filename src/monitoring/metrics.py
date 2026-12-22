@@ -132,9 +132,11 @@ _KNOWN_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
 _rate_lock = threading.Lock()
 _scored = {"total": 0, "fraud": 0}
 
-# Recent per-transaction inference latencies: (unix_time, seconds). Bounded so
-# memory stays constant; used for windowed latency in the prediction summary.
-_recent_latencies: deque[tuple[float, float]] = deque(maxlen=10_000)
+# Recent scoring requests: (unix_time, per-transaction seconds, transactions).
+# One entry per request, weighted by its transaction count when summarised, so
+# a 100-row batch counts as 100 transactions (each at the batch's amortised
+# per-row time) rather than as one sample. Bounded so memory stays constant.
+_recent_latencies: deque[tuple[float, float, int]] = deque(maxlen=10_000)
 
 
 def normalise_method(method: str) -> str:
@@ -167,7 +169,7 @@ def record_predictions(results: Sequence[dict], duration: float, mode: str) -> N
         BATCH_SIZE.observe(len(results))
 
     if results:
-        _recent_latencies.append((time.time(), duration / len(results)))
+        _recent_latencies.append((time.time(), duration / len(results), len(results)))
 
     with _rate_lock:
         _scored["total"] += len(results)
@@ -192,10 +194,10 @@ def track_db_operation(operation: str) -> Iterator[None]:
         DATABASE_OPERATION_DURATION.labels(operation).observe(time.perf_counter() - start)
 
 
-def recent_latencies(since: datetime) -> list[float]:
-    """Per-transaction inference latencies (seconds) recorded since ``since``."""
+def recent_latencies(since: datetime) -> list[tuple[float, int]]:
+    """Scoring requests recorded since ``since``: (per-transaction seconds, transactions)."""
     cutoff = since.timestamp()
-    return [seconds for ts, seconds in list(_recent_latencies) if ts >= cutoff]
+    return [(seconds, count) for ts, seconds, count in list(_recent_latencies) if ts >= cutoff]
 
 
 def set_model_info(model_name: str, model_version: str, threshold: float) -> None:

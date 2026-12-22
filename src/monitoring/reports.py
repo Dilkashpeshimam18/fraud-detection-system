@@ -7,7 +7,7 @@ monitoring results through the API.
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 PREDICTION_DRIFT_INTERPRETATION = (
     "Prediction drift means the distribution of model outputs changed. It can come from "
@@ -54,10 +54,18 @@ class TimelinePoint(BaseModel):
 
 
 class LatencySummary(BaseModel):
-    """Per-transaction inference latency recorded by this API process."""
+    """Per-transaction inference latency recorded by this API process.
+
+    ``sample_size`` is the number of transactions scored; ``request_count`` the
+    number of scoring requests they arrived in. Batch rows are weighted
+    individually at their request's amortised per-row time.
+    """
 
     source: str = "in-process (resets on restart; durable history is in Prometheus)"
-    sample_size: int
+    sample_size: int = Field(description="Transactions scored in the window (one sample each).")
+    request_count: int | None = Field(
+        default=None, description="Scoring requests (single or batch) those transactions came from."
+    )
     mean_ms: float | None = None
     p50_ms: float | None = None
     p95_ms: float | None = None

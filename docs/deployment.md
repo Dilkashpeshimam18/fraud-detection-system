@@ -1,11 +1,38 @@
 # Production Deployment Guide
 
 Status: the production configuration (`docker-compose.prod.yml`, `docker/caddy/Caddyfile`)
-has been **validated locally** in a disposable stack: all services healthy, HTTPS through
-the proxy, API key enforcement, `/metrics` blocked, predictions persisted, Prometheus
-scraping and Grafana, and data surviving a full container re-creation. **No cloud
-deployment has been performed.** Steps marked *(not verified here)* depend on a server and
-domain that were not available.
+has been **validated locally** in a disposable stack (`-p fraud-it`, its own volumes and
+ports): all services healthy, HTTPS through the proxy with Caddy's internal CA on
+`api.localhost` / `app.localhost`, API key enforcement, `/metrics` blocked, the dashboard
+behind basic auth with security headers, a browser end-to-end run of every dashboard page
+through the proxy, predictions persisted, Prometheus scraping and Grafana, and data
+surviving a full container re-creation. **No cloud deployment has been performed**: no
+public DNS name, Let's Encrypt certificate, firewall or server was available. Steps marked
+*(not verified here)* depend on them.
+
+## 0. Production architecture
+
+```text
+ Internet ──443/80──▶ proxy (Caddy) ──┬── API_DOMAIN ──▶ api:8000         X-API-Key required
+                                      │                                   (except /api/v1/health),
+                                      │                                   /metrics → 404
+                                      └── APP_DOMAIN ──▶ frontend:3000    basic auth, CSP + headers
+                                                          │
+                                                          └─ /api/backend/* (server side) ──▶ api:8000
+ Private network fraud-net only:  db:5432 · mlflow:5000 · prometheus:9090 · grafana:3000
+ 127.0.0.1 on the host (SSH tunnel): MLflow 5050 · Prometheus 9090 · Grafana 3030
+```
+
+- Only the proxy publishes ports. `db`, `api` and `frontend` have none; CI fails if they do.
+- Two hostnames, two gates: machine clients use `API_DOMAIN` with the shared `X-API-Key`;
+  people use `APP_DOMAIN` with basic auth. The dashboard's Next.js server talks to
+  `api:8000` directly on the private network, so the API key is never needed by, sent to
+  or stored in the browser or the frontend container.
+- Caddy strips `Authorization` and any client `X-API-Key` before forwarding to the
+  frontend, and the frontend proxy only allows `GET`/`POST`/`PATCH` on `/api/v1/*` paths
+  (no `/metrics`, `/docs` or other hosts).
+- Every container runs as non-root; the frontend additionally has a read-only root
+  filesystem, `cap_drop: ALL` and `no-new-privileges`.
 
 ---
 
@@ -37,6 +64,7 @@ CI (`.github/workflows/docker-build.yml`) publishes on every push to `main`:
 ```
 ghcr.io/<owner>/fraud-detection-api:sha-<short-sha>
 ghcr.io/<owner>/fraud-detection-mlflow:sha-<short-sha>
+ghcr.io/<owner>/fraudguard-frontend:sha-<short-sha>
 ```
 
 and for a tag `v1.2.3`: `1.2.3`, `1.2`, `latest`. GHCR owner names are lower-case. Packages
@@ -63,11 +91,24 @@ Production `.env` (in addition to the database/Grafana values):
 ```dotenv
 API_IMAGE=ghcr.io/<owner>/fraud-detection-api
 MLFLOW_IMAGE=ghcr.io/<owner>/fraud-detection-mlflow
+FRONTEND_IMAGE=ghcr.io/<owner>/fraudguard-frontend
 IMAGE_TAG=sha-abc1234
 API_DOMAIN=fraud-api.example.com
 API_KEY=<python -c "import secrets; print(secrets.token_urlsafe(32))">
+APP_DOMAIN=fraudguard.example.com
+APP_BASIC_AUTH_USER=analyst
+APP_BASIC_AUTH_HASH='<output of caddy hash-password>'
 PROXY_BIND=0.0.0.0
 ```
+
+| Variable | Purpose |
+|---|---|
+| `FRONTEND_IMAGE` | dashboard image (same `IMAGE_TAG` as the others) |
+| `API_DOMAIN`, `APP_DOMAIN` | public DNS names, both pointing at the server; they must differ. Caddy requests a Let's Encrypt certificate for each *(not verified here)* |
+| `APP_BASIC_AUTH_USER`, `APP_BASIC_AUTH_HASH` | dashboard login. Create the hash without putting the password in shell history: `docker run --rm -it caddy:2.10-alpine caddy hash-password` (prompts). **Single-quote** the hash in `.env`: it contains `$` signs that Compose would otherwise expand |
+
+Compose refuses to start when any of these is missing. Do not set `BACKEND_API_KEY` for
+the frontend in this layout: it reaches the API inside the network, not through Caddy.
 
 The data the API mounts read-only must be present on the server: `data/raw/creditcard.csv`
 (drift reference) and `artifacts/final_test_results.json` (historical held-out results).
@@ -113,10 +154,17 @@ curl https://$API_DOMAIN/api/v1/health                                   # 200, 
 curl -o /dev/null -w '%{http_code}\n' https://$API_DOMAIN/api/v1/predictions   # 401 without key
 curl -H "X-API-Key: $API_KEY" https://$API_DOMAIN/api/v1/monitoring/health
 curl -o /dev/null -w '%{http_code}\n' -H "X-API-Key: $API_KEY" https://$API_DOMAIN/metrics  # 404
+curl -o /dev/null -w '%{http_code}\n' https://$APP_DOMAIN/                     # 401 without login
+curl -u "analyst:<password>" -o /dev/null -w '%{http_code}\n' https://$APP_DOMAIN/          # 200
+curl -u "analyst:<password>" https://$APP_DOMAIN/api/backend/model                # champion, 0.345
 ```
 
-Locally these were verified with `API_DOMAIN=localhost` (Caddy's internal CA, TLS 1.3) on
-ports 8088/8443. The containerised test suite can be pointed at the server's proxy:
+Then open `https://$APP_DOMAIN` in a browser and confirm the header shows **Connected**.
+In the browser's network tab, no request carries `X-API-Key`.
+
+Locally these were verified with `API_DOMAIN=api.localhost`, `APP_DOMAIN=app.localhost`
+(Caddy's internal CA, TLS 1.3) on ports 8480/8443, using `curl --resolve` and a headless
+browser that ignored the local CA. Public certificate issuance was not tested. The containerised test suite can be pointed at the server's proxy:
 
 ```bash
 INTEGRATION_BASE_URL=https://$API_DOMAIN INTEGRATION_API_KEY=$API_KEY pytest tests/integration
@@ -134,6 +182,8 @@ Only do that against a disposable environment: the suite writes predictions and 
 | Promote / roll back a model | SSH tunnel to MLflow, `python -m scripts.promote_model --version N`, then `$C restart api` |
 | Admin UIs | `ssh -L 3030:127.0.0.1:3030 -L 5050:127.0.0.1:5050 -L 9090:127.0.0.1:9090 user@server` *(not verified here)* |
 | Rotate `API_KEY` | edit `.env`, `$C up -d proxy` |
+| Change the dashboard password | new hash into `APP_BASIC_AUTH_HASH`, `$C up -d proxy` |
+| Dashboard logs / health | `$C logs -f frontend`; `$C ps frontend` (healthcheck: `GET /healthz`) |
 | Stop without data loss | `$C stop` or `$C down` (never `-v`) |
 
 Logs are rotated by Docker (`json-file`, 3 × 10 MB per container); the API additionally
@@ -194,6 +244,10 @@ database, verify it, then switch over. After any unclean shutdown check
 - [ ] Docker data disk usage monitored/alerted (a full disk stops PostgreSQL).
 - [ ] The shared API key is adequate only for a single trusted client; add per-client auth
       (OAuth2/JWT or an API gateway) before opening the API to several consumers.
+- [ ] Dashboard: strong unique basic-auth password; `APP_DOMAIN` ≠ `API_DOMAIN`;
+      `docker compose … config` shows no ports for `frontend`.
+- [ ] Optionally restrict `APP_DOMAIN` to office/VPN IPs (Caddy `remote_ip` matcher or the
+      cloud firewall): basic auth is the dashboard's only gate.
 
 ## 9. Known limitations
 
@@ -204,3 +258,10 @@ database, verify it, then switch over. After any unclean shutdown check
 - Prometheus metrics are per API process; scale with containers, not workers.
 - The Let's Encrypt path of the Caddyfile is standard Caddy behaviour but was not exercised
   here (no public domain).
+- Dashboard access is one shared basic-auth account: no per-user identities, roles,
+  lockout after failed attempts or audit trail of who changed an alert. Add an identity
+  provider (OIDC via an auth proxy such as oauth2-proxy) before giving several analysts access.
+- The CSP allows `'unsafe-inline'` scripts and styles (needed by the Next.js App Router
+  bootstrap and chart styles without nonces).
+- Container image CVEs change over time: rebuild regularly so base-image fixes are picked
+  up, and scan the images (e.g. Trivy) in your registry.
