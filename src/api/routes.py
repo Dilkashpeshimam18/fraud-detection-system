@@ -17,13 +17,14 @@ from src.api.schemas import (
     AlertUpdate,
     BatchPredictionResponse,
     BatchTransactionInput,
+    ModelInfo,
     Page,
     PredictionRecord,
     PredictionResponse,
     TransactionInput,
     TransactionRecord,
 )
-from src.api.service import FraudPredictionService
+from src.api.service import MODEL_ALIAS, FraudPredictionService
 from src.database import repository
 from src.database.connection import get_db
 from src.database.models import AlertStatus, Decision
@@ -145,6 +146,34 @@ def health_check(request: Request) -> dict:
         "status": "healthy",
         "model_loaded": service is not None,
     }
+
+
+@router.get("/model", response_model=ModelInfo, tags=["model"])
+def model_info(request: Request) -> ModelInfo:
+    """Name, registry version, alias and decision threshold of the loaded model.
+
+    Read-only: reports what was loaded at startup and exposes no registry
+    administration (promotion stays in scripts/promote_model.py).
+    """
+    service = getattr(request.app.state, "prediction_service", None)
+    if service is None:
+        return ModelInfo(
+            model_loaded=False,
+            model_name=None,
+            model_version=None,
+            model_alias=None,
+            version_resolved=None,
+            threshold=None,
+        )
+    version = str(service.model_version)
+    return ModelInfo(
+        model_loaded=True,
+        model_name=service.model_name,
+        model_version=version,
+        model_alias=MODEL_ALIAS,
+        version_resolved=version != MODEL_ALIAS,
+        threshold=float(service.threshold),
+    )
 
 
 @router.post("/predict", response_model=PredictionResponse, tags=["predictions"])

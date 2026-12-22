@@ -1,0 +1,10 @@
+.meter { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.values { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.value { font-size: var(--text-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.meter[data-size="lg"] .value { font-size: var(--text-2xl); }
+.relation { font-size: var(--text-xs); color: var(--color-text-secondary); }
+.track { position: relative; height: 10px; border-radius: var(--radius-full); background: var(--color-surface-elevated); border: 1px solid var(--color-border); overflow: visible; }
+.fill { position: absolute; inset: 0 auto 0 0; border-radius: var(--radius-full); min-width: 2px; }
+.threshold { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: var(--color-text); border-radius: 1px; }
+.scale { position: relative; display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--color-text-muted); height: 16px; }
+.scaleThreshold { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; color: var(--color-text-secondary); }

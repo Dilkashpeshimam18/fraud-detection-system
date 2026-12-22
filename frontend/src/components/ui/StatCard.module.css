@@ -1,0 +1,12 @@
+.card { height: 100%; }
+.stat { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; min-height: 128px; padding: var(--space-4) var(--space-5); min-width: 0; }
+.label { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: var(--radius-md); background: var(--tint-neutral); color: var(--color-text-secondary); flex-shrink: 0; }
+.primary .icon { background: var(--tint-primary); color: var(--color-primary); }
+.danger .icon { background: var(--tint-danger); color: var(--color-danger); }
+.warning .icon { background: var(--tint-warning); color: var(--color-warning); }
+.success .icon { background: var(--tint-success); color: var(--color-success); }
+.analytics .icon { background: var(--tint-analytics); color: var(--color-analytics); }
+.value { font-size: var(--text-2xl); font-weight: var(--weight-semibold); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.unavailable { font-size: var(--text-md); font-weight: var(--weight-medium); color: var(--color-text-muted); letter-spacing: 0; }
+.hint { margin-top: auto; font-size: var(--text-xs); color: var(--color-text-muted); }

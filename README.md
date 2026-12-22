@@ -3,7 +3,12 @@
 An end-to-end machine learning system that scores credit card transactions in real time.
 It covers training, imbalance-aware evaluation, explainability, an MLflow model registry, a
 FastAPI scoring service that stores every prediction in PostgreSQL, fraud-alert management,
-Prometheus/Grafana monitoring, data/prediction drift detection, Docker images and CI.
+Prometheus/Grafana monitoring, data/prediction drift detection, the **FraudGuard** web
+dashboard (Next.js), Docker images and CI.
+
+> **Deployment status:** the full production stack (API, MLflow, PostgreSQL, dashboard,
+> Caddy HTTPS proxy, monitoring) is **verified locally** in a disposable Docker stack. It has
+> **not** been deployed to a cloud server; see [docs/deployment.md](docs/deployment.md).
 
 **Champion model:** Balanced Random Forest, registered as `fraud-detection-random-forest`
 version 1 behind the MLflow alias `champion`, decision threshold **0.345**.
@@ -31,6 +36,7 @@ Held-out test results (`artifacts/final_test_results.json`, offline evaluation, 
 11. [Testing](#testing)
 12. [CI/CD](#cicd)
 13. [Production deployment](#production-deployment)
+    - [Frontend (FraudGuard)](#frontend-fraudguard)
 14. [Backup and recovery](#backup-and-recovery)
 15. [Troubleshooting](#troubleshooting)
 16. [Security](#security)
@@ -43,8 +49,11 @@ Held-out test results (`artifacts/final_test_results.json`, offline evaluation, 
                          Docker network "fraud-net" (internal service names)
   ┌────────────────────────────────────────────────────────────────────────────────┐
   │                                                                                │
+  │  browser ─HTTPS─▶ proxy (Caddy, prod) ─▶ frontend:3000 (Next.js, basic auth)    │
+  │                    APP_DOMAIN                     │ /api/backend (server side) │
+  │                                                   ▼                            │
   │  client ──HTTPS──▶ proxy (Caddy, prod only) ──▶ api:8000 (FastAPI, 1 worker)   │
-  │                    /metrics blocked,            │  loads models:/…@champion    │
+  │                    API_DOMAIN, /metrics blocked,│  loads models:/…@champion    │
   │                    X-API-Key required           │  at startup                  │
   │                                                 ├──────────▶ mlflow:5000       │
   │                                                 │            registry + model  │
@@ -79,7 +88,8 @@ described in [docs/architecture.md](docs/architecture.md). Deployment details ar
 | Storage | PostgreSQL 16, SQLAlchemy 2, Alembic |
 | Monitoring | prometheus-client, Prometheus 3.4, Grafana 12, SciPy (KS + PSI drift) |
 | Delivery | Docker (multi-stage, non-root), Docker Compose, Caddy (TLS), GitHub Actions, GHCR |
-| Testing | pytest, httpx |
+| Frontend | Next.js 16 (App Router, standalone), TypeScript, TanStack Query, Recharts, Zod |
+| Testing | pytest, httpx, Vitest + Testing Library |
 
 ## Repository layout
 
@@ -99,6 +109,7 @@ alembic/                       database migrations
 docker/                        MLflow image, PostgreSQL init script, Caddyfile
 monitoring/                    Prometheus configs, Grafana provisioning and dashboard
 tests/                         unit/API tests, fixtures, integration/ (containerised)
+frontend/                      FraudGuard dashboard (Next.js), its Dockerfile and README
 requirements/                  prod.in (top-level pins), prod.txt (lock), ci.txt
 Dockerfile                     API image
 docker-compose.yml             full stack, localhost-only ports (development defaults)
@@ -188,7 +199,9 @@ the code or Compose reads, with defaults; anything else is ignored. Key ones:
 | `LOG_LEVEL`, `LOG_FORMAT`, `LOGS_DIR` | API | structured logging |
 | `CORS_ALLOWED_ORIGINS` | API | comma-separated origins; CORS disabled when empty |
 | `RAW_DATA_PATH`, `HOLDOUT_RESULTS_PATH`, `MONITORING_REPORT_DIR`, `DRIFT_*`, `PREDICTION_*` | API | monitoring settings |
-| `API_IMAGE`, `MLFLOW_IMAGE`, `IMAGE_TAG`, `API_DOMAIN`, `API_KEY`, `PROXY_*` | prod compose | production only |
+| `API_IMAGE`, `MLFLOW_IMAGE`, `FRONTEND_IMAGE`, `IMAGE_TAG`, `API_DOMAIN`, `API_KEY`, `PROXY_*` | prod compose | production only |
+| `APP_DOMAIN`, `APP_BASIC_AUTH_USER`, `APP_BASIC_AUTH_HASH` | prod compose (Caddy) | dashboard hostname and login (bcrypt hash, single-quoted in `.env`) |
+| `BACKEND_API_URL`, `BACKEND_API_KEY`, `NEXT_PUBLIC_API_BASE_URL` | frontend | see [frontend/README.md](frontend/README.md); the key is server-side only |
 
 The API container receives only the variables it needs (no `env_file`), so other secrets
 such as the Grafana password never reach it. Compose refuses to start when a required secret
@@ -254,6 +267,7 @@ Interactive docs: `/docs` (Swagger) and `/openapi.json`. All routes are under `/
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | liveness + `model_loaded` |
+| GET | `/model` | loaded model name, registry version, alias, threshold (read-only) |
 | POST | `/predict` | score one transaction, persist it, open an alert if fraud |
 | POST | `/predict/batch` | score up to N transactions atomically |
 | GET | `/predictions`, `/predictions/{id}` | prediction history (filters, pagination) |
@@ -294,6 +308,12 @@ same ids. Database errors are returned as generic messages (no SQL, hosts or val
 
   Runs report `insufficient_data` until the window holds at least `DRIFT_MIN_SAMPLES` (100)
   transactions. A run can also be started with `POST /api/v1/monitoring/drift/run`.
+- **Inference latency** in `/monitoring/predictions/summary` is per API process (it resets on
+  restart). `sample_size` counts scored transactions and `request_count` the requests they
+  came in; each batch row counts once, at its batch's per-row time. (Before Phase 10 a batch
+  counted as one sample, which is why 252 scored transactions showed only five samples.)
+- **Dashboard:** the FraudGuard *Monitoring & Drift* page shows the same data; Grafana remains
+  the operations view.
 
 ## Testing
 
@@ -310,6 +330,8 @@ $env:FRAUD_TEST_REAL_ARTIFACTS = "1"; pytest -q   # also the real champion + hol
   required. `FRAUD_TEST_REAL_ARTIFACTS=1` uses your real registry and runs
   `tests/test_champion_model.py`; without it those tests are reported as skipped with that
   reason.
+- **Frontend:** `cd frontend && npm run lint && npm run typecheck && npm test && npm run build`
+  (Vitest with mocked services; no backend needed).
 - **Containerised integration tests** (`tests/integration`) write data, so run them only
   against a disposable stack started with a separate project name and ports, never against
   the development stack:
@@ -331,8 +353,8 @@ $env:FRAUD_TEST_REAL_ARTIFACTS = "1"; pytest -q   # also the real champion + hol
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `.github/workflows/ci.yml` | push to `main`, pull requests | ruff (syntax/undefined names on the whole repo, full rules on deployment code, full report non-blocking), Python 3.11 syntax check, migrations on an empty PostgreSQL service + `alembic check` + round trip, full test suite (fixture model), Compose validation (dev + prod, no direct db/api ports in prod), Caddyfile validation, both image builds, image hygiene checks |
-| `.github/workflows/docker-build.yml` | push to `main`, `v*.*.*` tags, PRs | builds `fraud-detection-api` and `fraud-detection-mlflow`; on non-PR events pushes to `ghcr.io/<owner>/…` with `sha-<sha>`, `main`, and for releases `<version>`, `<major>.<minor>`, `latest` |
+| `.github/workflows/ci.yml` | push to `main`, pull requests | ruff (syntax/undefined names on the whole repo, full rules on deployment code, full report non-blocking), Python 3.11 syntax check, migrations on an empty PostgreSQL service + `alembic check` + round trip, full test suite (fixture model), frontend lint/typecheck/tests/build + `npm audit` (production deps), Compose validation (dev + prod, no direct db/api/frontend ports in prod), Caddyfile validation, the three image builds, image hygiene checks |
+| `.github/workflows/docker-build.yml` | push to `main`, `v*.*.*` tags, PRs | builds `fraud-detection-api`, `fraud-detection-mlflow` and `fraudguard-frontend`; on non-PR events pushes to `ghcr.io/<owner>/…` with `sha-<sha>`, `main`, and for releases `<version>`, `<major>.<minor>`, `latest` |
 
 Secrets: none beyond the built-in `GITHUB_TOKEN` (`packages: write`). Set the repository
 variable `PUBLISH_IMAGES=false` to disable publishing. There is no deploy workflow because no
@@ -349,6 +371,24 @@ automatic HTTPS that blocks `/metrics` and requires an `X-API-Key` header (excep
 `/api/v1/health`), runs pre-built images (`API_IMAGE`, `MLFLOW_IMAGE`, `IMAGE_TAG`), and uses
 `restart: always`. MLflow, Prometheus and Grafana remain on `127.0.0.1` for SSH tunnels.
 Full guide, including a recommended hosting option: [docs/deployment.md](docs/deployment.md).
+
+### Frontend (FraudGuard)
+
+The dashboard (overview, transactions, fraud alerts, prediction studio, model, monitoring &
+drift) lives in [frontend/](frontend/README.md). Locally it runs with Node on port 3200
+against the development API (`cd frontend && npm install && npm run dev`); it is not part
+of the development Compose file. In production the `frontend` service runs internally and
+Caddy serves it on `APP_DOMAIN` behind basic auth. Its server-side proxy calls `api:8000`
+on the private network, so no API key reaches the browser.
+
+What is verified locally vs. not:
+
+| Verified locally (disposable stack) | Not verified (needs a real server) |
+|---|---|
+| Image builds, non-root, read-only rootfs, healthchecks | Let's Encrypt certificates for real domains |
+| HTTPS routing for both hostnames, API key and basic auth, `/metrics` blocked, security headers | DNS, firewall, SSH tunnels on a VM |
+| Browser end-to-end run of every page through the proxy | Backup scheduling, off-host copies |
+| Backup/restore of the registry into a fresh database | Load, availability, multi-user access |
 
 ## Backup and recovery
 
@@ -391,6 +431,10 @@ Plus the model artifacts volume, and the restore procedure: see
 - The API itself has no user authentication; in production the proxy enforces a shared
   `X-API-Key`. For multi-tenant or internet-facing use, add per-client authentication.
 - Logs redact sensitive keys (including raw transaction data) and credentials in URLs.
+- Dashboard: no backend secret in the browser bundle or requests (`NEXT_PUBLIC_*` holds no
+  secrets); the frontend proxy allows only `GET`/`POST`/`PATCH` on `/api/v1/*`; exported CSVs
+  escape formula prefixes (`= + - @`). Production access is one shared basic-auth login at
+  Caddy with CSP, HSTS and frame denial; there are no per-user accounts or audit trail.
 
 ## License
 

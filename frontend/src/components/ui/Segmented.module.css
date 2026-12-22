@@ -1,0 +1,4 @@
+.group { display: inline-flex; padding: 3px; gap: 2px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); flex-wrap: wrap; }
+.option { height: 28px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
+.option:hover { color: var(--color-text); }
+.selected, .selected:hover { background: var(--color-surface-elevated); color: var(--color-text); box-shadow: var(--shadow-sm); }

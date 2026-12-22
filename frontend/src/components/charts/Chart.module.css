@@ -1,0 +1,34 @@
+.frame { width: 100%; height: 280px; min-width: 0; }
+.frameSm { height: 240px; }
+
+.tooltip {
+  min-width: 180px;
+  padding: var(--space-3);
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-sm);
+}
+.tooltipTitle { margin-bottom: var(--space-2); color: var(--color-text); font-weight: var(--weight-medium); }
+.tooltipRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); color: var(--color-text-secondary); }
+.tooltipRow + .tooltipRow { margin-top: 4px; }
+.tooltipKey { display: inline-flex; align-items: center; gap: var(--space-2); }
+.tooltipValue { color: var(--color-text); font-variant-numeric: tabular-nums; }
+.swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+.tooltipDivider { height: 1px; margin: var(--space-2) 0; background: var(--color-border); }
+
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-4); margin: 0 0 var(--space-3); padding: 0; list-style: none; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.legendItem { display: inline-flex; align-items: center; gap: var(--space-2); }
+.legendLine { width: 14px; height: 0; border-top: 2px dashed var(--color-text); }
+
+.caption { margin-top: var(--space-3); font-size: var(--text-xs); color: var(--color-text-muted); }
+
+.dataTable { margin-top: var(--space-3); font-size: var(--text-sm); }
+.dataTable summary { cursor: pointer; color: var(--color-text-secondary); width: fit-content; border-radius: var(--radius-sm); }
+.dataTable summary:hover { color: var(--color-text); }
+.dataTable table { width: 100%; margin-top: var(--space-2); border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.dataTable th, .dataTable td { padding: 6px var(--space-3); border-bottom: 1px solid var(--color-border); text-align: right; }
+.dataTable th:first-child, .dataTable td:first-child { text-align: left; }
+.dataTable th { font-weight: var(--weight-medium); color: var(--color-text-muted); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.04em; }
+.tableScroll { max-height: 260px; overflow: auto; }

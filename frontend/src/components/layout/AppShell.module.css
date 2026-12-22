@@ -1,0 +1,12 @@
+.shell { min-height: 100vh; }
+.main { margin-left: var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
+.content { flex: 1; width: 100%; max-width: var(--content-max-width); margin: 0 auto; padding: var(--space-6); }
+.overlay { display: none; }
+.skipLink { position: absolute; left: var(--space-4); top: -100px; z-index: 100; padding: var(--space-2) var(--space-3); background: var(--color-primary); color: var(--color-primary-contrast); border-radius: var(--radius-md); }
+.skipLink:focus { top: var(--space-2); }
+
+@media (max-width: 1023px) {
+  .main { margin-left: 0; }
+  .content { padding: var(--space-4); }
+  .overlay { display: block; position: fixed; inset: 0; z-index: var(--z-overlay); background: rgb(2 6 23 / 0.6); border: 0; padding: 0; cursor: pointer; }
+}

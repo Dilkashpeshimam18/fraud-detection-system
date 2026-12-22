@@ -60,6 +60,28 @@ class PredictionResponse(BaseModel):
     fraud_alert_created: bool
 
 
+class ModelInfo(BaseModel):
+    """GET /model: the model this API process loaded at startup (read-only).
+
+    Values come from the in-memory prediction service; the registry is not
+    queried per request. When the model is not loaded, everything except
+    ``model_loaded`` is ``None``.
+    """
+
+    model_loaded: bool
+    model_name: str | None
+    model_version: str | None
+    model_alias: str | None
+    version_resolved: bool | None = Field(
+        description=(
+            "True when model_version is the registry version behind the alias; "
+            "False when the registry could not be queried at startup and the "
+            "alias name is reported instead."
+        )
+    )
+    threshold: float | None
+
+
 class BatchTransactionInput(BaseModel):
 
     transactions: list[TransactionInput] = Field(min_length=1, max_length=1000)

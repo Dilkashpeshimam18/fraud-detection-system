@@ -1,9 +1,32 @@
-# HTTPS reverse proxy for the fraud detection API.
-# API_DOMAIN: public DNS name (certificates from Let's Encrypt automatically),
-#             or "localhost" for a locally-trusted internal certificate.
-# API_KEY:    shared secret clients must send as the X-API-Key header.
+# HTTPS reverse proxy for the fraud detection stack. Two sites:
+#
+#   {$API_DOMAIN}  machine clients -> api:8000. X-API-Key required on everything
+#                  except /api/v1/health; /metrics blocked. (Unchanged from Phase 9.)
+#   {$APP_DOMAIN}  FraudGuard dashboard -> frontend:3000, behind HTTP basic auth.
+#                  The dashboard's /api/backend proxy reaches api:8000 on the private
+#                  network server-side, so the edge gate is what stops anonymous
+#                  scoring and alert changes through the dashboard.
+#
+# Environment (docker-compose.prod.yml passes these; never commit real values):
+#   API_DOMAIN / APP_DOMAIN   public DNS names (Let's Encrypt certificates are issued
+#                             automatically) or "localhost" / "*.localhost" for a
+#                             locally-trusted internal certificate. They must differ.
+#   API_KEY                   shared secret API clients send as X-API-Key.
+#   APP_BASIC_AUTH_USER       dashboard username.
+#   APP_BASIC_AUTH_HASH       bcrypt hash: docker run --rm caddy:2.10-alpine caddy hash-password
 {
 	admin 127.0.0.1:2019
+}
+
+(common_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+		-X-Powered-By
+	}
 }
 
 {$API_DOMAIN} {
@@ -13,13 +36,7 @@
 		max_size 2MB
 	}
 
-	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains"
-		X-Content-Type-Options "nosniff"
-		X-Frame-Options "DENY"
-		Referrer-Policy "no-referrer"
-		-Server
-	}
+	import common_headers
 
 	# Prometheus metrics are scraped on the internal network only.
 	handle /metrics* {
@@ -38,5 +55,37 @@
 		reverse_proxy api:8000 {
 			header_up -X-API-Key
 		}
+	}
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	# Batch scoring sends at most 25 rows (~15 KB JSON) per request.
+	request_body {
+		max_size 2MB
+	}
+
+	import common_headers
+	header {
+		# Applied after the upstream response so these replace (not duplicate)
+		# the headers Next.js also sets.
+		defer
+		# Next.js App Router injects inline bootstrap scripts and charts use inline
+		# styles, hence 'unsafe-inline'; everything else is same-origin only.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy "same-origin"
+	}
+
+	basic_auth {
+		{$APP_BASIC_AUTH_USER} {$APP_BASIC_AUTH_HASH}
+	}
+
+	reverse_proxy frontend:3000 {
+		# Browser credentials and any client-sent key stop at the edge; the
+		# frontend's proxy adds its own server-side configuration upstream.
+		header_up -Authorization
+		header_up -X-API-Key
 	}
 }
