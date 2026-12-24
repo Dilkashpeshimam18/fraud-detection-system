@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
+from src.config.database_url import normalize_database_url
+
 logger = logging.getLogger(__name__)
 
 # Project root
@@ -21,6 +23,8 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 
 if not DATABASE_URL:
     raise RuntimeError("DATABASE_URL is missing from the .env file.")
+
+DATABASE_URL = normalize_database_url(DATABASE_URL)
 
 # SQLAlchemy engine
 engine = create_engine(

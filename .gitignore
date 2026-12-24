@@ -87,9 +87,7 @@ logs/*
 !logs/.gitkeep
 *.log
 
-# ---------- Docker ----------
-docker-compose.override.yml
-.docker/
+# ---------- Local PostgreSQL data ----------
 pgdata/
 
 # ---------- IDEs & editors ----------

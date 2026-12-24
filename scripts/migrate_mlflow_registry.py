@@ -1,9 +1,9 @@
 """Migrate the local MLflow store (SQLite + ./mlruns) to the PostgreSQL-backed MLflow server.
 
 Why: the local store records artifact locations as absolute Windows paths
-(``file:C:/.../mlruns/...``) that do not exist inside containers. The server
+(``file:C:/.../mlruns/...``) that do not exist on other machines. The server
 stores metadata in PostgreSQL and serves artifacts itself, so every client
-(API container, laptop, CI) resolves models the same way (``mlflow-artifacts:/``).
+(API, laptop, CI) resolves models the same way (``mlflow-artifacts:/``).
 
 What it does (metadata step):
 1. Requires the target schema to exist at the same Alembic revision as the
@@ -17,7 +17,8 @@ What it does (metadata step):
    in every text column. Nothing else is changed.
 4. Moves PostgreSQL sequences past the copied ids.
 
-Artifacts are copied separately (see README: "MLflow migration").
+Artifacts are copied separately: the contents of ``mlruns/`` go into the server's
+artifact directory (``mlflow server --artifacts-destination``).
 
 Usage:
     python -m scripts.migrate_mlflow_registry --dry-run
@@ -49,9 +50,7 @@ def default_target_url() -> str:
     if not password:
         sys.exit("MLFLOW_DB_PASSWORD is not set (.env).")
     host = os.getenv("MLFLOW_DB_HOST", "localhost")
-    # From the host: published port (DB_HOST_PORT, 5433). From a container on
-    # the compose network: MLFLOW_DB_HOST=db MLFLOW_DB_PORT=5432.
-    port = os.getenv("MLFLOW_DB_PORT") or os.getenv("DB_HOST_PORT", "5433")
+    port = os.getenv("MLFLOW_DB_PORT", "5432")
     name = os.getenv("MLFLOW_DB_NAME", "mlflow")
     return sa.engine.URL.create(
         "postgresql+psycopg2", user, password, host, int(port), name

@@ -19,6 +19,7 @@ from src.monitoring.logging_config import setup_logging
 
 setup_logging()
 
+from src.api.auth import ApiKeyMiddleware, check_auth_configuration  # noqa: E402
 from src.api.monitoring_routes import router as monitoring_router  # noqa: E402
 from src.api.routes import router  # noqa: E402
 from src.api.service import FraudPredictionService  # noqa: E402
@@ -36,6 +37,9 @@ metrics.instrument_engine(engine)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Load the prediction model and set up drift monitoring for the app's lifetime."""
+    if not check_auth_configuration():
+        logger.warning("API key authentication is off: API_KEY is not set.")
+
     logger.info("Loading fraud detection model...")
 
     service = FraudPredictionService()
@@ -66,6 +70,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# The middleware added last runs first: rejected requests are still logged and
+# counted, and CORS preflights (which cannot carry a key) are still answered.
+app.add_middleware(ApiKeyMiddleware)
 app.add_middleware(RequestContextMiddleware)
 
 # CORS is off unless explicit origins are configured (comma-separated), e.g.

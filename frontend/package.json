@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "hash-password": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/hash-password.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "7.0.15",
@@ -43,6 +44,6 @@
   },
   "description": "FraudGuard — Fraud Detection & Intelligence Platform (Next.js frontend)",
   "engines": {
-    "node": ">=24.0.0"
+    "node": "24.x"
   }
 }

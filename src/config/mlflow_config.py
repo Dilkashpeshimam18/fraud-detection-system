@@ -3,8 +3,10 @@
 ``MLFLOW_TRACKING_URI`` selects the tracking server and model registry:
 
 - unset (local development default): the project's SQLite store ``mlflow.db``;
-- Docker / production: the MLflow server, e.g. ``http://mlflow:5000``, which is
-  backed by PostgreSQL and serves model artifacts itself (``mlflow-artifacts:/``).
+- otherwise: an MLflow server, e.g. ``http://127.0.0.1:5050``, that serves model
+  artifacts itself (``mlflow-artifacts:/``).
+
+Not used in production: there the API serves the bundled model (``MODEL_SOURCE``).
 """
 
 import os

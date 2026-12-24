@@ -124,9 +124,9 @@ PostgreSQL prediction logs ──▶ src/monitoring/data_drift.py
 
 | Component | Role | Run with |
 |-----------|------|----------|
-| FastAPI service | Real-time scoring | `docker compose` service `api` |
-| PostgreSQL | Prediction logging | `docker compose` service `db` |
-| MLflow | Experiment tracking & model registry | `docker compose` service `mlflow` |
+| FastAPI service | Real-time scoring | `uvicorn src.api.main:app` locally; Render in production |
+| PostgreSQL | Prediction logging | local PostgreSQL 16+; Render Postgres in production |
+| MLflow | Experiment tracking & model registry | local `mlflow.db` + `mlruns/`; not needed in production (bundled model) |
 
 Configuration is supplied through environment variables (`.env`, template in `.env.example`)
 and loaded by `src/config/settings.py`.

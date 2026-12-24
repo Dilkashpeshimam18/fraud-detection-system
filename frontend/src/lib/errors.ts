@@ -103,7 +103,7 @@ export function toApiError(error: unknown): ApiError {
       const message = fieldErrors.length === 1 ? fieldErrors[0]!.message : STATUS_MESSAGES[422]!;
       return new ApiError("http", message, { status, fieldErrors, requestId });
     }
-    // 401 from the Caddy proxy is plain text; never echo arbitrary HTML/text bodies.
+    // Errors from the hosting platform may be HTML or plain text; never echo arbitrary HTML/text bodies.
     const message = typeof detail === "string" && detail.trim() ? detail : fallback;
     const kind = status === 504 ? "timeout" : "http";
     return new ApiError(kind, message, { status, requestId });

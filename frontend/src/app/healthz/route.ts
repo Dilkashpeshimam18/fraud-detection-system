@@ -1,5 +1,5 @@
 /**
- * Liveness probe for the frontend container (Docker HEALTHCHECK / Compose).
+ * Liveness probe for uptime monitors and the CI smoke test.
  *
  * Reports only that the Next.js server is serving requests. It never calls the
  * fraud API, so a backend outage does not restart a healthy frontend; API health

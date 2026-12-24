@@ -3,17 +3,19 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Settings, ShieldCheck, UserRound, X } from "lucide-react";
+import { LogoutButton } from "@/components/auth/LogoutButton";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS, findNavItem } from "./navigation";
 import styles from "./Sidebar.module.css";
 
 export interface SidebarProps {
+  username: string;
   open: boolean;
   onClose: () => void;
 }
 
-export function Sidebar({ open, onClose }: SidebarProps) {
+export function Sidebar({ username, open, onClose }: SidebarProps) {
   const pathname = usePathname();
   const active = findNavItem(pathname);
 
@@ -75,9 +77,12 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             <UserRound size={16} />
           </span>
           <span className={styles.profileText}>
-            <span className={styles.profileName}>Demo workspace</span>
-            <span className={styles.profileMeta}>No sign-in · authentication not implemented</span>
+            <span className={styles.profileName} title={username}>
+              {username}
+            </span>
+            <span className={styles.profileMeta}>Signed in</span>
           </span>
+          <LogoutButton />
         </div>
       </div>
     </aside>
