@@ -3,8 +3,10 @@ import "server-only";
 /**
  * Same-origin proxy from the browser to the fraud API.
  *
- * Why: the API has CORS disabled by default, and behind the production Caddy
- * proxy it requires an X-API-Key header. Forwarding server-side keeps the key out
+ * The route handler (app/api/backend) requires a signed-in session before calling this.
+ *
+ * Why: the API has CORS disabled by default, and in production it requires an
+ * X-API-Key header. Forwarding server-side keeps the key out
  * of the browser bundle and avoids any CORS configuration on the backend.
  *
  * Only `/api/v1/<path>` is reachable (never /metrics, /docs or other hosts), with
@@ -13,8 +15,8 @@ import "server-only";
 
 export const UPSTREAM_TIMEOUT_MS = 20_000;
 /**
- * Batch scoring runs the model row by row (~0.3 s per row measured in the
- * resource-limited API container), so POST predict/batch gets a longer budget.
+ * Batch scoring runs the model row by row (~0.3 s per row measured on limited
+ * CPU), so POST predict/batch gets a longer budget.
  * The browser's own batch timeout (services/predictions.ts) is set above this.
  */
 export const BATCH_UPSTREAM_TIMEOUT_MS = 90_000;

@@ -1,6 +1,7 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from "axios";
 import { apiConfig } from "./config";
 import { toApiError } from "./errors";
+import { SESSION_ENDED_EVENT, SESSION_REQUIRED_HEADER } from "./session";
 
 /**
  * Create the Axios instance used by every service module.
@@ -9,6 +10,7 @@ import { toApiError } from "./errors";
  * - No credentials or API keys are attached here: the production key is added
  *   server-side by the proxy route, so it never reaches the browser bundle.
  * - Every error is normalised to ApiError by the response interceptor.
+ * - When the dashboard session has ended, SESSION_ENDED_EVENT tells the UI.
  */
 export function createApiClient(config: AxiosRequestConfig = {}): AxiosInstance {
   const instance = axios.create({
@@ -21,7 +23,12 @@ export function createApiClient(config: AxiosRequestConfig = {}): AxiosInstance 
 
   instance.interceptors.response.use(
     (response) => response,
-    (error: unknown) => Promise.reject(toApiError(error)),
+    (error: unknown) => {
+      if (axios.isAxiosError(error) && error.response?.status === 401 && error.response.headers[SESSION_REQUIRED_HEADER]) {
+        window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+      }
+      return Promise.reject(toApiError(error));
+    },
   );
 
   return instance;

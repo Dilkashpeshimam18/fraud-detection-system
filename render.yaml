@@ -1,0 +1,47 @@
+# Render Blueprint: the fraud API (native Python runtime) and its PostgreSQL database,
+# both on the free plan. Setup guide: docs/deployment.md. The dashboard runs on Vercel.
+# Schema: https://render.com/schema/render.yaml.json
+
+services:
+  - type: web
+    name: fraudguard-api
+    runtime: python
+    plan: free
+    # Cannot be changed after creation; must match the database's region.
+    region: oregon
+    # Deploy a commit only after GitHub Actions passed.
+    autoDeployTrigger: checksPass
+    buildCommand: pip install -r requirements/prod.txt
+    startCommand: bash scripts/start_api.sh
+    healthCheckPath: /api/v1/health
+    buildFilter:
+      paths:
+        - src/**
+        - alembic/**
+        - alembic.ini
+        - model_bundle/**
+        - requirements/prod.txt
+        - scripts/start_api.sh
+    envVars:
+      # The champion model must be loaded with the interpreter that saved it.
+      - key: PYTHON_VERSION
+        value: 3.14.2
+      - key: DATABASE_URL
+        fromDatabase:
+          name: fraudguard-db
+          property: connectionString
+      # Random 256-bit key, created once. Copy it to BACKEND_API_KEY on Vercel.
+      - key: API_KEY
+        generateValue: true
+      - key: API_AUTH_REQUIRED
+        value: "true"
+      - key: MODEL_SOURCE
+        value: bundled
+
+databases:
+  - name: fraudguard-db
+    plan: free
+    region: oregon
+    postgresMajorVersion: "16"
+    # No connections from outside Render.
+    ipAllowList: []

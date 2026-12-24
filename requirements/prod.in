@@ -1,4 +1,4 @@
-# Runtime dependencies of the API container (top-level, exact versions).
+# Runtime dependencies of the production API (top-level, exact versions).
 # Versions match the environment the champion model was serialised in
 # (Python 3.14.2, scikit-learn 1.9.1, numpy 2.5.5, scipy 1.18.1, skops 0.16.0):
 # scikit-learn models must be loaded with the library versions that saved them.
@@ -15,7 +15,7 @@ SQLAlchemy==2.1.10
 psycopg2-binary==2.9.13
 alembic==1.20.1
 
-# Model registry / inference (client only; the tracking server has its own image)
+# Model registry / inference (client only; a tracking server needs the full mlflow package)
 mlflow-skinny==3.18.1
 scikit-learn==1.9.1
 skops==0.16.0

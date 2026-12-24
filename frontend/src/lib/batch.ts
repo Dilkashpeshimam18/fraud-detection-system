@@ -10,7 +10,7 @@ export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_ROWS = 5_000;
 /**
  * Rows per request. The API accepts up to MAX_BATCH_SIZE (1000), but scores
- * row by row: a 100-row request took ~31 s in the 2-CPU production container,
+ * row by row: a 100-row request took ~31 s on 2 CPUs,
  * past the proxy's former 20 s budget. 25 rows (~8 s measured) stays well
  * inside the 90 s batch budget on slower hardware and gives finer progress.
  */

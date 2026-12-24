@@ -4,14 +4,14 @@ Web console for the Real-Time Fraud Detection API (`src/api` in the repository r
 Next.js App Router, TypeScript (strict), CSS Modules + CSS variables, TanStack Query,
 Axios, React Hook Form + Zod, Recharts, Lucide icons and Sonner toasts.
 
-The frontend is independent of the backend Compose files: it runs with Node and talks to
-any reachable fraud API.
+It runs with Node and talks to any reachable fraud API. Production hosting is Vercel.
 
 ## Requirements
 
 - Node.js 24 (`.nvmrc`). Tested with 24.13.0 / npm 11.6.2.
   `jsdom` is pinned to 29.x because jsdom 31 requires Node ≥ 24.15.
-- A running fraud API, for example the development Docker stack on `http://127.0.0.1:8080`.
+- A running fraud API, for example a local one on `http://127.0.0.1:8080`
+  (`uvicorn src.api.main:app --reload --port 8080` in the repository root).
 
 ## Start
 
@@ -19,6 +19,7 @@ any reachable fraud API.
 cd frontend
 npm install
 cp .env.example .env.local      # adjust if your API is elsewhere
+npm run hash-password           # copy the two printed lines into .env.local
 npm run dev                     # http://localhost:3200
 ```
 
@@ -38,7 +39,9 @@ npm start                       # http://localhost:3200
 | --- | --- | --- |
 | `NEXT_PUBLIC_API_BASE_URL` | browser | Base URL for API calls (equivalent of `<api>/api/v1`). Default `/api/backend` (the built-in proxy). |
 | `BACKEND_API_URL` | server only | Fraud API origin the proxy forwards to, e.g. `http://127.0.0.1:8080`. |
-| `BACKEND_API_KEY` | server only | Sent as `X-API-Key`; only needed behind the production Caddy proxy. |
+| `BACKEND_API_KEY` | server only | Sent as `X-API-Key`; needed when the API has `API_KEY` set, as on Render. |
+| `DASHBOARD_USERNAME`, `DASHBOARD_PASSWORD_HASH`, `DASHBOARD_SESSION_SECRET` | server only | Sign-in; see [Sign-in](#sign-in). Nobody can sign in until all three are valid. |
+| `DASHBOARD_SESSION_MINUTES`, `DASHBOARD_CLIENT_IP_HEADER` | server only | Optional: session length (default 480) and the header with the visitor's address |
 
 There is deliberately **no** `NEXT_PUBLIC_API_KEY`: anything prefixed `NEXT_PUBLIC_` is
 compiled into the JavaScript bundle and visible to every visitor.
@@ -47,6 +50,7 @@ compiled into the JavaScript bundle and visible to every visitor.
 
 ```
 Browser ──(same origin)──> /api/backend/<path>  (Next.js route handler, server)
+                               │  signed-in session required (401), same-origin writes (403)
                                │  allow-listed methods GET/POST/PATCH (others 405)
                                │  path segments [A-Za-z0-9_.-], no traversal
                                │  adds X-API-Key from BACKEND_API_KEY (if set)
@@ -57,7 +61,7 @@ Browser ──(same origin)──> /api/backend/<path>  (Next.js route handler, 
 ```
 
 Why a proxy: the API ships with CORS disabled (`CORS_ALLOWED_ORIGINS` empty, preflight
-returns 405) and, in production, requires an API key at the Caddy proxy. Forwarding
+returns 405) and, in production, requires an API key. Forwarding
 server-side needs no backend change and keeps the key out of the browser. Only
 `/api/v1/*` is reachable; `/metrics`, `/docs` and other hosts are not. Cookies and
 `Authorization` headers are never forwarded.
@@ -88,6 +92,27 @@ src/
 - The header status polls `GET /health` (every 30 s, or 10 s while disconnected). It shows
   **Connected** only after a real 2xx `healthy` response with the model loaded.
 - Datetimes come from the API in UTC and are displayed in UTC.
+
+## Sign-in
+
+One shared account, configured by server-side variables. `npm run hash-password` asks for a
+password (12+ characters, typed hidden) and prints its scrypt hash and a new session secret.
+
+- **Everything is private by default.** `src/proxy.ts` requires a session for every path except
+  `/login`, `/healthz`, `/api/auth/*` and build assets. The dashboard layout and the
+  `/api/backend` route, which holds the API key, check it again.
+- **Session:** an HMAC-signed token in an `HttpOnly`, `SameSite=Lax` cookie (in production also
+  `Secure` with the `__Host-` prefix, so it needs HTTPS or localhost). It expires after a fixed
+  time. Signing out revokes it; changing the username, password or secret ends all sessions.
+- **When a session ends** while a page is open, a banner asks to sign in again instead of
+  discarding what is on screen.
+- **CSRF:** sign-in, sign-out and all API writes require an `Origin` equal to the dashboard's host.
+- **Brute force:** 5 failed attempts per address and 100 in total per 15 minutes, then 429. If
+  someone uses up the total, new sign-ins wait too; existing sessions keep working.
+- Rate limits and sign-outs are kept in memory, **per server instance**. Vercel can run several
+  and replaces them often, so the limits above can be exceeded there, and a stolen copy of a
+  signed-out cookie may work until it expires. Use a long random password and add the firewall
+  rule from the [deployment guide](../docs/deployment.md#3-dashboard-on-vercel).
 
 ## Overview dashboard
 
@@ -138,8 +163,8 @@ The overview keeps three data scopes apart, each labelled with a badge:
 
 Read-only metadata of the model the API loaded at startup (no registry call per request,
 no promotion or other administration). Implemented in `src/api/routes.py`, schema
-`ModelInfo` in `src/api/schemas.py`, tests in `tests/test_model_info_api.py`. Behind the
-production proxy it requires `X-API-Key` like every route except `/api/v1/health`.
+`ModelInfo` in `src/api/schemas.py`, tests in `tests/test_model_info_api.py`. With
+`API_KEY` set it requires `X-API-Key` like every route except the health checks.
 
 ```json
 {
@@ -162,7 +187,7 @@ page then says so instead of guessing.
 These are shown as such in the UI; nothing is mocked:
 
 - No explanation endpoint. Per-transaction SHAP values would be exact for the Random
-  Forest (`shap.TreeExplainer`), but need the `shap` package in the API image. Suggested:
+  Forest (`shap.TreeExplainer`), but need the `shap` package in the production API. Suggested:
   `POST /api/v1/explain` with a `TransactionInput` body →
   `{ base_value, fraud_probability, contributions: [{ feature, value, shap_value }] }`
   (no persistence). A global mean-|SHAP| table exists offline
@@ -171,8 +196,7 @@ These are shown as such in the UI; nothing is mocked:
   timestamps of changes or notes. Resolving an alert does not record a ground-truth label.
 - `/transactions` has no server-side search beyond exact ID lookup, no sorting or date
   range, and no decision filter of its own (the predictions endpoint is used instead).
-- No user accounts in the app: production access is a single shared basic-auth login at the
-  proxy. The profile area is a labelled demo placeholder and Settings is disabled.
+- One shared sign-in, no individual accounts, roles or audit trail. Settings is disabled.
 - Ground-truth labels (`PUT /monitoring/labels/{id}`) cannot be recorded from the
   dashboard: the UI has no label workflow, so the proxy does not allow `PUT`.
 - No notifications endpoint; the bell shows the real `OPEN` alert count from `/alerts`.
@@ -187,47 +211,19 @@ These are shown as such in the UI; nothing is mocked:
 - No all-time time series: the summary timeline is limited to one window (hourly up to
   48h, daily beyond) and returns only non-empty buckets.
 
-## Docker image
-
-`frontend/Dockerfile` builds a multi-stage image from the Next.js standalone output:
-
-| Stage | Contents |
-| --- | --- |
-| `deps` | `npm ci` from the lock file |
-| `build` | `next build` (`output: "standalone"`, see `next.config.ts`) |
-| `runtime` | `node:24-alpine` with Alpine updates applied, npm/npx/corepack/yarn removed, only `server.js`, the traced `node_modules`, `.next/static` and `public` |
-
-- Runs as UID 10001 (`app`); server files are root-owned and read-only for it. Only
-  `.next/cache` is writable, and Compose mounts it as tmpfs with a read-only root filesystem.
-- `.dockerignore` is an allow-list (`package*.json`, `next.config.ts`, `tsconfig.json`,
-  `src/`, `public/`) and excludes tests and any `.env*`, so no secret file, `node_modules`
-  or local build output can enter any stage.
-- `GET /healthz` is a liveness probe that never calls the API (an API outage must not
-  restart a healthy frontend). Both the image `HEALTHCHECK` and Compose use it.
-- `BACKEND_API_URL` / `BACKEND_API_KEY` are runtime environment variables; the same image
-  works in every environment. `NEXT_PUBLIC_API_BASE_URL` is a build argument (default
-  `/api/backend`) because it is compiled into browser code.
-
-```bash
-docker build -t fraudguard-frontend frontend
-docker run --rm -p 127.0.0.1:3200:3000 -e BACKEND_API_URL=http://host.docker.internal:8080 fraudguard-frontend
-```
-
 ## Production
 
-In `docker-compose.prod.yml` the `frontend` service has no host port. Caddy serves it on
-`APP_DOMAIN` over HTTPS behind HTTP basic auth (`APP_BASIC_AUTH_USER` /
-`APP_BASIC_AUTH_HASH`) and strips `Authorization` and `X-API-Key` before forwarding. The
-frontend's proxy calls `http://api:8000` on the private network, so `BACKEND_API_KEY` is not
-needed there and no key exists in the browser, the bundle or the frontend container.
-Caddy adds a Content-Security-Policy (same-origin only; `'unsafe-inline'` for the Next.js
-bootstrap scripts and chart styles), HSTS, `X-Frame-Options: DENY`, `nosniff`,
-`Referrer-Policy: no-referrer`, `Permissions-Policy` and COOP. Details:
-[../docs/deployment.md](../docs/deployment.md).
+Vercel builds this directory natively (root directory `frontend`, no `vercel.json` needed; Node 24
+from `engines`). Setup, variables and limits:
+[../docs/deployment.md](../docs/deployment.md#3-dashboard-on-vercel). `npm run build && npm start`
+runs the same build on any Node host.
 
-Because the dashboard reaches the API without the API key, **basic auth on `APP_DOMAIN` is
-the only gate in front of scoring and alert changes through the dashboard**. Use a strong,
-unique password; there are no per-user accounts or audit trail (see below).
+- `next.config.ts` sends the security headers: a Content-Security-Policy (same-origin only;
+  `'unsafe-inline'` for the Next.js bootstrap scripts and chart styles) and HSTS in production,
+  plus `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy`
+  and COOP.
+- `GET /healthz` reports only that the server is up; it never calls the API.
+- The [sign-in](#sign-in) is the only gate in front of scoring and alert changes.
 
 ## Scripts
 

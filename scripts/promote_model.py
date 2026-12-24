@@ -1,14 +1,15 @@
 """Point the ``champion`` alias at a registered model version (promotion / rollback).
 
 The API loads ``models:/fraud-detection-random-forest@champion`` at startup,
-so after promoting, restart the API (``docker compose restart api``).
+so after promoting, restart the API. (Production serves ``model_bundle/`` and is
+not affected.)
 
     python -m scripts.promote_model --show
     python -m scripts.promote_model --version 2 --dry-run
     python -m scripts.promote_model --version 2          # asks for confirmation
     python -m scripts.promote_model --version 1 --yes    # rollback, no prompt
 
-Uses MLFLOW_TRACKING_URI (e.g. http://127.0.0.1:5050 for the Docker registry).
+Uses MLFLOW_TRACKING_URI (unset: the local ``mlflow.db``).
 Promotion never changes the decision threshold (0.345, fixed in the service).
 """
 
@@ -71,7 +72,7 @@ def main() -> None:
 
     client.set_registered_model_alias(MODEL_NAME, ALIAS, str(args.version))
     print(f"@{ALIAS} -> v{current_champion(client)}. Rollback: --version {previous}")
-    print("Restart the API to load it: docker compose restart api")
+    print("Restart the API to load it.")
 
 
 if __name__ == "__main__":

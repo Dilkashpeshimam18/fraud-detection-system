@@ -32,6 +32,11 @@ os.environ.setdefault("LOGS_DIR", str(_TEST_OUTPUT / "logs"))
 os.environ.setdefault("MONITORING_REPORT_DIR", str(_TEST_OUTPUT / "monitoring"))
 os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
 
+# Fixed here so a developer's .env cannot change what the suite tests.
+os.environ["MODEL_SOURCE"] = "mlflow"
+os.environ["API_KEY"] = ""
+os.environ["API_AUTH_REQUIRED"] = "false"
+
 if os.getenv("TEST_DATABASE_URL"):
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 

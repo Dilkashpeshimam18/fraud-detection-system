@@ -1,0 +1,13 @@
+{
+  "model_name": "fraud-detection-random-forest",
+  "model_version": "1",
+  "model_alias": "champion",
+  "threshold": 0.345,
+  "artifact": "model.skops",
+  "sha256": "0888e5528eb5dc74a12ea384937e2072d5858eba7c15ab478aa385bf176db504",
+  "size_bytes": 11021436,
+  "mlflow_model_id": "m-f4838d5072a3468981abebc6718243d0",
+  "python_version": "3.14.2",
+  "sklearn_version": "1.9.1",
+  "skops_trusted_types": ["sklearn.tree._tree.Tree"]
+}

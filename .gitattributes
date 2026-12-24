@@ -1,4 +1,4 @@
-# Shell scripts and Docker files must keep LF endings for Linux containers.
+# Shell scripts must keep LF endings: bash on Linux (Render, CI) rejects CRLF.
 *.sh text eol=lf
-Dockerfile text eol=lf
-Caddyfile text eol=lf
+# The bundled model is checksummed: never convert line endings.
+*.skops binary
